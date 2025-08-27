@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Révision vocabulaire anglais</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 20px; }
+    h1 { text-align: center; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.2); max-width: 600px; margin: 20px auto; }
+    input, button, select { padding: 10px; margin: 5px 0; border-radius: 5px; border: 1px solid #ccc; }
+    input, select { width: 100%; }
+    button { background: #007BFF; color: white; border: none; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .result { font-weight: bold; margin-top: 10px; }
+    .hidden { display: none; }
+    .question-line { display: flex; align-items: center; gap: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Quiz vocabulaire anglais</h1>
+
+  <div class="card" id="setup">
+    <h3>1. Importer votre liste (CSV)</h3>
+    <input type="file" id="fileInput" accept=".csv">
+
+    <h3>2. Choisir le sens d'apprentissage</h3>
+    <select id="mode">
+      <option value="en-fr">Anglais → Français</option>
+      <option value="fr-en">Français → Anglais</option>
+    </select>
+
+    <h3>3. Nombre de mots pour le quiz</h3>
+    <select id="numQuestions">
+      <option value="5">5</option>
+      <option value="10" selected>10</option>
+      <option value="20">20</option>
+      <option value="50">50</option>
+      <option value="words.length">maximum</option>
+
+    </select>
+
+    <button onclick="startQuiz()">Commencer</button>
+  </div>
+
+  <div class="card hidden" id="quiz">
+    <div class="question-line">
+      <p id="question"></p>
+      <button id="speakBtn" class="hidden" onclick="speakWord()">🔊</button>
+    </div>
+    <input type="text" id="answer" placeholder="Écris ta réponse ici">
+    <button onclick="checkAnswer()">Vérifier</button>
+    <p class="result" id="result"></p>
+    <p>Score : <span id="score">0</span></p>
+    <button onclick="backToMenu()">Retour au menu principal</button>
+  </div>
+
+  <div class="card hidden" id="summary">
+    <h3>Récapitulatif des erreurs</h3>
+    <ul id="errorList"></ul>
+    <button onclick="restart()">Recommencer</button>
+    <button onclick="retryErrors()">Réviser uniquement les erreurs</button>
+    <button onclick="backToMenu()">Retour au menu principal</button>
+  </div>
+
+  <script>
+    let words = [];
+    let quizWords = [];
+    let currentWord;
+    let score = 0;
+    let questionCount = 0;
+    let maxQuestions = 10;
+    let errors = [];
+    let mode = "en-fr";
+
+    const ignoredArticles = ["a ", "an ", "the ", "le ", "la ", "les ", "l'", "des"];
+
+    function normalizeAnswer(answer) {
+      let lower = answer.toLowerCase().trim();
+      for (let art of ignoredArticles) {
+        if (lower.startsWith(art)) {
+          return lower.substring(art.length).trim();
+        }
+      }
+      return lower;
+    }
+
+    function parseCSV(text) {
+      const lines = text.split(/\r?\n/);
+      return lines.map(line => {
+        const [en, fr] = line.split(",");
+        return { en: en?.trim(), fr: fr?.trim() };
+      }).filter(w => w.fr && w.en);
+    }
+
+    document.getElementById("fileInput").addEventListener("change", function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        words = parseCSV(e.target.result);
+        alert("Liste importée : " + words.length + " mots trouvés.");
+      };
+      reader.readAsText(file);
+    });
+
+    function startQuiz(customList = null) {
+      if ((words.length === 0) && !customList) {
+        alert("⚠️ Importez d'abord une liste de vocabulaire (CSV) !");
+        return;
+      }
+      mode = document.getElementById("mode").value;
+      maxQuestions = parseInt(document.getElementById("numQuestions").value);
+      score = 0;
+      document.getElementById("score").textContent = 0;
+      questionCount = 0;
+      errors = [];
+
+      quizWords = customList ? [...customList] : [...words];
+      shuffleArray(quizWords);
+      if (quizWords.length > maxQuestions) quizWords = quizWords.slice(0, maxQuestions);
+
+      document.getElementById("setup").classList.add("hidden");
+      document.getElementById("summary").classList.add("hidden");
+      document.getElementById("quiz").classList.remove("hidden");
+      newQuestion();
+    }
+
+    function newQuestion() {
+      if (questionCount >= quizWords.length) {
+        endQuiz();
+        return;
+      }
+      currentWord = quizWords[questionCount];
+      const questionElem = document.getElementById("question");
+      const speakBtn = document.getElementById("speakBtn");
+
+      if (mode === "fr-en") {
+        questionElem.textContent = `Quel est le mot anglais pour "${currentWord.fr}" ?`;
+        speakBtn.classList.add("hidden");
+      } else {
+        questionElem.textContent = currentWord.en;
+        speakBtn.classList.remove("hidden");
+      }
+
+      document.getElementById("answer").value = "";
+      document.getElementById("result").textContent = "";
+    }
+
+    function checkAnswer() {
+      const userAnswer = normalizeAnswer(document.getElementById("answer").value);
+      let correct = mode === "fr-en" ? normalizeAnswer(currentWord.en) : normalizeAnswer(currentWord.fr);
+
+      if (userAnswer === correct) {
+        document.getElementById("result").textContent = "✅ Correct !";
+        score++;
+      } else {
+        document.getElementById("result").textContent = `❌ Faux. La bonne réponse est "${mode === "fr-en" ? currentWord.en : currentWord.fr}".`;
+        errors.push(currentWord);
+      }
+      questionCount++;
+      document.getElementById("score").textContent = score;
+      setTimeout(newQuestion, 2500);
+    }
+
+    function endQuiz() {
+      document.getElementById("quiz").classList.add("hidden");
+      document.getElementById("summary").classList.remove("hidden");
+      let noteSur20 = Math.round((score / quizWords.length) * 20);
+
+      const errorList = document.getElementById("errorList");
+      errorList.innerHTML = `<p>Ta note : ${noteSur20}/20</p>`;      
+
+      if (errors.length === 0) {
+        errorList.innerHTML = "<li>Aucune erreur 🎉</li>";
+      } else {
+        errors.forEach(err => {
+          const li = document.createElement("li");
+          li.textContent = `${mode === "fr-en" ? err.fr : err.en} → ${mode === "fr-en" ? err.en : err.fr}`;
+          errorList.appendChild(li);
+        });
+      }
+    }
+
+    function restart() {
+      startQuiz();
+    }
+
+    function retryErrors() {
+      if (errors.length === 0) {
+        alert("Aucune erreur à réviser 🎉");
+        return;
+      }
+      startQuiz(errors);
+    }
+
+    function backToMenu() {
+      document.getElementById("quiz").classList.add("hidden");
+      document.getElementById("summary").classList.add("hidden");
+      document.getElementById("setup").classList.remove("hidden");
+    }
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function speakWord() {
+      if (!currentWord || !currentWord.en) return;
+      const utterance = new SpeechSynthesisUtterance(currentWord.en);
+      utterance.lang = "en-US";
+      speechSynthesis.speak(utterance);
+    }
+  </script>
+</body>
+</html>
